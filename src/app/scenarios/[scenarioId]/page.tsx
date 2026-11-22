@@ -84,6 +84,8 @@ function ScenarioDetailInner() {
     useState<HybridCallOutcome<TonalDrillModel> | null>(null);
   const [loadingDrill, setLoadingDrill] = useState(false);
   const [unlockedStamp, setUnlockedStamp] = useState<EarnedStamp | null>(null);
+  const [unlockedStampSource, setUnlockedStampSource] =
+    useState<InferenceSourceLabel | undefined>(undefined);
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
 
   useEffect(() => {
@@ -211,6 +213,7 @@ function ScenarioDetailInner() {
     });
 
     if (award.unlocked) {
+      setUnlockedStampSource(source);
       setUnlockedStamp(award.unlocked);
     }
   };
@@ -432,6 +435,7 @@ function ScenarioDetailInner() {
         onClose={() => setUnlockedStamp(null)}
         stamp={unlockedStamp}
         dialect={dialect}
+        gradedBy={unlockedStampSource}
       />
       <DictionaryDrawer
         open={dictionaryOpen}

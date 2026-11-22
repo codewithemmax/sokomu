@@ -2,10 +2,28 @@
 
 import { Cloud, Cpu, Database, type LucideIcon } from "lucide-react";
 import { useInferenceTelemetry } from "@/hooks/useInferenceTelemetry";
+import { useNanoReadiness } from "@/hooks/useNanoReadiness";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useRemoteConfigString } from "@/hooks/useRemoteConfigValue";
-import type { InferenceSourceLabel } from "@/types/ai";
+import type { InferenceSourceLabel, NanoStatus } from "@/types/ai";
 
-export type PillSourceState = InferenceSourceLabel | "IDLE";
+/**
+ * IDLE states describe what the next response *will* use before any has run:
+ * IDLE = Gemini Nano is ready on this device, IDLE_CLOUD = no Nano but online,
+ * IDLE_CACHED = no Nano and offline, IDLE_CHECKING = availability not known yet.
+ */
+export type IdlePillState = "IDLE" | "IDLE_CLOUD" | "IDLE_CACHED" | "IDLE_CHECKING";
+export type PillSourceState = InferenceSourceLabel | IdlePillState;
+
+/** Never claim on-device readiness unless Gemini Nano reports it is available. */
+export function resolveIdlePillState(
+  nanoState: NanoStatus["state"],
+  online: boolean,
+): IdlePillState {
+  if (nanoState === "ready") return "IDLE";
+  if (nanoState === "checking") return "IDLE_CHECKING";
+  return online ? "IDLE_CLOUD" : "IDLE_CACHED";
+}
 
 export interface InferenceSourcePillProps {
   source?: PillSourceState;
@@ -74,6 +92,44 @@ export function resolveInferencePillMeta(
     };
   }
 
+  if (source === "IDLE_CLOUD") {
+    const model = modelLabel ?? "Gemini Cloud";
+    return {
+      badgeLabel: "IN_CLOUD . READY",
+      shortMobileLabel: "CLOUD",
+      modelDisplay: model,
+      ariaLabel: `On-device model unavailable. Responses will use the cloud (${model})`,
+      containerClass:
+        "bg-surface-base text-text-secondary border border-border",
+      dotClass: "text-cloud-600",
+    };
+  }
+
+  if (source === "IDLE_CACHED") {
+    const model = modelLabel ?? "Local cache";
+    return {
+      badgeLabel: "OFFLINE . CACHED . READY",
+      shortMobileLabel: "CACHED",
+      modelDisplay: model,
+      ariaLabel: "On-device model unavailable and offline. Responses will come from the local cache",
+      containerClass:
+        "bg-surface-base text-text-secondary border border-border",
+      dotClass: "text-cached-600",
+    };
+  }
+
+  if (source === "IDLE_CHECKING") {
+    return {
+      badgeLabel: "CHECKING",
+      shortMobileLabel: "CHECKING",
+      modelDisplay: "",
+      ariaLabel: "Checking which AI model is available on this device",
+      containerClass:
+        "bg-surface-base text-text-secondary border border-border",
+      dotClass: "text-text-secondary",
+    };
+  }
+
   const model = modelLabel ?? "Gemini Nano";
   return {
     badgeLabel: "ON_DEVICE . READY",
@@ -95,6 +151,9 @@ const PILL_DISPLAY: Record<
   IN_CLOUD: { label: "Cloud", short: "Cloud", icon: Cloud },
   CACHED_FALLBACK: { label: "Offline, cached", short: "Cached", icon: Database },
   IDLE: { label: "On-device ready", short: "Ready", icon: Cpu },
+  IDLE_CLOUD: { label: "Cloud ready", short: "Cloud", icon: Cloud },
+  IDLE_CACHED: { label: "Cached ready", short: "Cached", icon: Database },
+  IDLE_CHECKING: { label: "Checking AI", short: "Checking", icon: Cpu },
 };
 
 export function InferenceSourcePill({
@@ -107,14 +166,16 @@ export function InferenceSourcePill({
 }: InferenceSourcePillProps) {
   const { latestEvent } = useInferenceTelemetry();
   const cloudTextModel = useRemoteConfigString("ai_cloud_text_model");
+  const { status: nanoStatus } = useNanoReadiness();
+  const online = useOnlineStatus();
 
   const effectiveSource: PillSourceState =
-    source ?? latestEvent?.source ?? "IDLE";
+    source ?? latestEvent?.source ?? resolveIdlePillState(nanoStatus.state, online);
   const effectiveLatency = latencyMs ?? latestEvent?.latencyMs;
   const defaultModel =
-    effectiveSource === "IN_CLOUD"
+    effectiveSource === "IN_CLOUD" || effectiveSource === "IDLE_CLOUD"
       ? cloudTextModel
-      : effectiveSource === "CACHED_FALLBACK"
+      : effectiveSource === "CACHED_FALLBACK" || effectiveSource === "IDLE_CACHED"
         ? "IndexedDB"
         : "Gemini Nano";
 

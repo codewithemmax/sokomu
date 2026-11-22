@@ -65,7 +65,10 @@ export function TelemetryHeaderBar({
             : "mx-auto w-full max-w-[1376px] lg:px-8",
         ].join(" ")}
       >
-        <div className="flex min-w-0 items-center gap-4">
+        {/* The brand side takes whatever width the status pills leave, and is a
+            container so the wordmark can step aside when that space is too narrow
+            (e.g. Cached + Offline pills on a 375px phone) instead of sliding under them. */}
+        <div className="@container flex min-w-0 flex-1 items-center gap-4">
           <div
             className={
               hasSidebar
@@ -84,9 +87,9 @@ export function TelemetryHeaderBar({
                 alt=""
                 className="size-8 shrink-0 rounded-[var(--radius-button)]"
               />
-              {/* Wordmark drops to screen-reader only on very narrow
-                  viewports (e.g. 360px phones with enlarged system text). */}
-              <span className="flex flex-col max-[349px]:sr-only">
+              {/* Wordmark drops to screen-reader only when the brand side is
+                  narrower than icon + wordmark (crowded header or tiny phones). */}
+              <span className="flex flex-col @max-[8.5rem]:sr-only">
                 <span className="font-display text-lg sm:text-xl font-extrabold leading-none tracking-[-0.02em] text-text-primary">
                   Sokomu
                 </span>

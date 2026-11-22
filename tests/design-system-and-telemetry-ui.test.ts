@@ -2,7 +2,11 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { formatDataSavedDisplay } from "../src/components/telemetry/DataSavedCounter";
-import { resolveInferencePillMeta } from "../src/components/telemetry/InferenceSourcePill";
+import {
+  resolveIdlePillState,
+  resolveInferencePillMeta,
+} from "../src/components/telemetry/InferenceSourcePill";
+import { describeStampEarned } from "../src/components/map/StampUnlockedModal";
 import { OFFLINE_BANNER_COPY } from "../src/components/telemetry/OfflineBanner";
 import { formatFeatureLabel } from "../src/components/telemetry/TelemetryDrawer";
 
@@ -78,6 +82,35 @@ describe("Telemetry UI formatting helpers (T-5.3, T-5.4, T-5.5, T-5.6)", () => {
     const cached = resolveInferencePillMeta("CACHED_FALLBACK", "IndexedDB", 8);
     expect(cached.badgeLabel).toBe("OFFLINE . CACHED");
     expect(cached.shortMobileLabel).toBe("CACHED");
+  });
+
+  test("stamp copy only credits Gemini Nano when it actually ran the drill", () => {
+    expect(describeStampEarned(true, "CACHED_FALLBACK")).not.toContain("Gemini Nano");
+    expect(describeStampEarned(true, "CACHED_FALLBACK")).toContain("local cache");
+    expect(describeStampEarned(true, "IN_CLOUD")).not.toContain("Gemini Nano");
+    expect(describeStampEarned(true)).not.toContain("Gemini Nano");
+    expect(describeStampEarned(true)).toContain("Earned offline");
+    expect(describeStampEarned(true, "ON_DEVICE")).toContain("Gemini Nano");
+    expect(describeStampEarned(false)).toBe("Recorded in your Cultural Map passport.");
+  });
+
+  test("idle pill only claims on-device readiness when Gemini Nano is ready", () => {
+    expect(resolveIdlePillState("ready", true)).toBe("IDLE");
+    expect(resolveIdlePillState("ready", false)).toBe("IDLE");
+    expect(resolveIdlePillState("checking", true)).toBe("IDLE_CHECKING");
+    for (const state of ["unavailable", "unsupported", "downloadable", "downloading", "error"] as const) {
+      expect(resolveIdlePillState(state, true)).toBe("IDLE_CLOUD");
+      expect(resolveIdlePillState(state, false)).toBe("IDLE_CACHED");
+    }
+
+    const cloudIdle = resolveInferencePillMeta("IDLE_CLOUD", "gemini-3.5-flash-lite");
+    expect(cloudIdle.badgeLabel).toBe("IN_CLOUD . READY");
+    expect(cloudIdle.ariaLabel).not.toContain("Gemini Nano");
+    expect(cloudIdle.ariaLabel).toContain("gemini-3.5-flash-lite");
+
+    const cachedIdle = resolveInferencePillMeta("IDLE_CACHED");
+    expect(cachedIdle.badgeLabel).toBe("OFFLINE . CACHED . READY");
+    expect(cachedIdle.ariaLabel).not.toContain("Gemini Nano");
   });
 
   test("formatDataSavedDisplay formats MB with 1 decimal under 100 MB and integer at/above 100 MB", () => {
